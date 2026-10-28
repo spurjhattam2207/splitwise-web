@@ -54,7 +54,8 @@ export function TripView({ id }: { id: string }) {
   if (!data || !trip) return (<><Nav /><main className="mx-auto max-w-5xl px-4 py-10 text-sm text-muted-foreground">Loading</main></>);
 
   const names = data.names;
-  const myNet = rows.find((r) => r.id === me)?.net ?? 0;
+  const myRow = rows.find((r) => r.id === me);
+  const myNet = myRow?.net ?? 0;
   const cur = trip.base_currency;
   const copy = () => navigator.clipboard.writeText(trip.invite_code).then(() => toast.success("Invite code copied"));
 
@@ -85,15 +86,17 @@ export function TripView({ id }: { id: string }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 border-2 border-foreground bg-card">
+        <div className="grid grid-cols-2 border-2 border-foreground bg-card sm:grid-cols-4">
           {[
             ["Total spent", money(data.expenses.reduce((t, e) => t + e.amount_base_minor, 0), cur), ""],
+            ["Your share", money(myRow?.share ?? 0, cur), ""],
             ["Your position", money(Math.abs(myNet), cur), myNet > 0 ? "pos" : myNet < 0 ? "neg" : ""],
             ["Entries", String(data.expenses.length), ""],
           ].map(([k, v, c], i) => (
-            <div key={k} className={`p-3 sm:p-4 ${i ? "border-l-2 border-foreground" : ""}`}>
+            <div key={k} className={`p-3 sm:p-4 ${i % 2 ? "border-l-2 border-foreground" : ""} ${i > 1 ? "border-t-2 sm:border-t-0" : ""} ${i > 0 ? "sm:border-l-2" : ""} border-foreground`}>
               <p className="text-[11px] uppercase tracking-[0.12em] text-muted-foreground">{k}{k === "Your position" ? (myNet > 0 ? ", owed" : myNet < 0 ? ", owing" : "") : ""}</p>
               <p className={`head-a mt-1 text-xl sm:text-3xl ${c}`}>{v}</p>
+              {k === "Your share" && <p className="mt-0.5 text-[11px] text-muted-foreground">You paid {money(myRow?.paid ?? 0, cur)}</p>}
             </div>
           ))}
         </div>
