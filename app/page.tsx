@@ -1,69 +1,91 @@
-import Image from "next/image";
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Nav } from "@/components/nav";
+import { RefreshButton } from "@/components/refresh-button";
+import { CreateTripDialog } from "@/components/create-trip-dialog";
+import { loadData, tripBalances, type Data } from "@/lib/data";
+import { supabase } from "@/lib/supabase/client";
+import { money } from "@/lib/utils";
 
-export default function Home() {
+export default function Dashboard() {
+  const router = useRouter();
+  const [data, setData] = useState<Data | null>(null);
+  const [me, setMe] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [syncedAt, setSyncedAt] = useState<Date | null>(null);
+  const [code, setCode] = useState("");
+
+  const fetchAll = useCallback(async () => {
+    try {
+      const [d, u] = await Promise.all([loadData(), supabase.auth.getUser()]);
+      setData(d);
+      setMe(u.data.user?.id ?? "");
+      setSyncedAt(new Date());
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    setLoading(false);
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch; state is set after the await
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+  const refresh = () => { setLoading(true); return fetchAll(); };
+
+  async function join(e: React.FormEvent) {
+    e.preventDefault();
+    const { data: id, error } = await supabase.rpc("join_trip", { p_code: code });
+    if (error) return toast.error(error.message);
+    router.push(`/trips/${id}`);
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <>
+      <Nav />
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-8">
+        <div className="sec-h">
+          <h2>Your trips</h2>
+          <small className="hidden sm:inline">{data ? `${data.trips.length} on file` : ""}</small>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <form onSubmit={join} className="flex w-full max-w-sm gap-2">
+            <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Invite code" className="uppercase" aria-label="Invite code" />
+            <Button type="submit" variant="outline" disabled={!code.trim()}>Join trip</Button>
+          </form>
+          <div className="flex items-center gap-2">
+            <RefreshButton onClick={refresh} loading={loading} syncedAt={syncedAt} />
+            <CreateTripDialog onDone={(id) => router.push(`/trips/${id}`)} />
+          </div>
         </div>
+
+        {!data ? (
+          <p className="text-sm text-muted-foreground">Loading</p>
+        ) : data.trips.length === 0 ? (
+          <div className="panel p-8 text-center">
+            <p className="head-p text-3xl">Nothing on file</p>
+            <p className="mt-2 text-sm">Open a new trip, or join one with an invite code.</p>
+          </div>
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {data.trips.map((t) => {
+              const net = tripBalances(data, t).find((r) => r.id === me)?.net ?? 0;
+              return (
+                <Link key={t.id} href={`/trips/${t.id}`} className="panel block p-5 transition-transform hover:-translate-y-0.5 hover:bg-accent/40">
+                  <p className="kick">{t.trip_members.length} {t.trip_members.length === 1 ? "member" : "members"}, {t.base_currency}</p>
+                  <h3 className="head-p mt-1 mb-4 truncate text-3xl">{t.name}</h3>
+                  <div className="flex items-end justify-between border-t-2 border-foreground pt-3">
+                    <span className="text-xs uppercase tracking-wider">{net > 0 ? "You get back" : net < 0 ? "You owe" : "All settled"}</span>
+                    <span className={`head-a num text-2xl ${net > 0 ? "pos" : net < 0 ? "neg" : ""}`}>{money(Math.abs(net), t.base_currency)}</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </main>
-    </div>
+    </>
   );
 }
